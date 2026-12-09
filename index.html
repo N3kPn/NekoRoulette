@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>スキンルーレット</title>
+<style>
+  :root { --bg:#fff; --fg:#222; --card:#f2f2f2; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16181d; --fg:#eee; --card:#252932; } }
+  body { margin:0; padding:24px 16px; background:var(--bg); color:var(--fg);
+         font-family:system-ui,sans-serif; text-align:center; }
+  h1 { font-size:1.5rem; margin:0 0 20px; }
+  .wrap { position:relative; width:min(88vw,400px); margin:0 auto; }
+  canvas { width:100%; height:auto; display:block; transition:transform 4s cubic-bezier(.12,.6,.1,1); }
+  .pin { position:absolute; top:-12px; left:50%; transform:translateX(-50%); z-index:2;
+         border-left:14px solid transparent; border-right:14px solid transparent;
+         border-top:28px solid #e53935; filter:drop-shadow(0 2px 2px rgba(0,0,0,.4)); }
+  button { margin-top:24px; padding:12px 40px; font-size:1.2rem; border:0; border-radius:10px;
+           background:#e67e22; color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  #result { margin:20px auto 0; padding:14px; max-width:320px; border-radius:12px; background:var(--card);
+            font-size:1.3rem; font-weight:bold; min-height:28px; }
+  #result img { display:block; margin:0 auto 8px; height:150px; image-rendering:pixelated; }
+  label { display:block; margin-top:14px; }
+</style>
+</head>
+<body>
+<h1>🐱 スキンルーレット</h1>
+<div class="wrap">
+  <div class="pin"></div>
+  <canvas id="wheel" width="600" height="600"></canvas>
+</div>
+<button id="spin">まわす!</button>
+<label><input type="checkbox" id="remove"> 出たスキンは次から除く</label>
+<div id="result">スキンを選ぼう</div>
+<button id="reset" style="display:none; font-size:1rem; padding:8px 24px; background:#607d8b;">リセット</button>
+
+<script>
+// [名前, 色, 画像]
+const ALL = [["濃い緑", "#1f6b0a", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAE4AAACxCAYAAABqbovRAAACvElEQVR42u3cv2sTYRgH8LsQAnURFQpdDPg3uNnNwdUsgouTs44uAQlk6WZHQZcMCs1QVwc33VzyDxSaJVAQcTHQ5RwyCDWJl3vfN80lny+UwnHcj8+97/PcXUjyLFLuPMiLq8t+fCvybEuTp4Tb5IRe1Ea2g2nth2+jsYujLUZ2csTFSDPmxh61n85d/vn8Y/ITWfe+mzGnaafTmX/wb9LDld13jPoWBW7RlZ63Tqqrv+wYUu07+HZkOByWbgyvvj5JAnd0eFJ63RcfZscwOXU7oquCq0G63W7QvWeleb5KXYtd81apZ8syGo2yfr9fuc41U1zNqyCLTvbo8CRZw6jVDXDqLBttZS+WGqc5gAOXolmkbALX0WDW2hxCT3CTOrCpCg4cuG1O8Pu4ey8394OaeU8Psd7HNbd5VKTswqYquBrVuIPHebHXrtcJT8ez/63bf5edv1+93hlxpio4cOAEXKwEPzk8u/W69LqDn73S6z78/fyfZV9uvAs+hrfjnhFnqoIDJymbw+RTkQ/avf++j1uleK8rVZ5Po3bV0G46r3su6qCL1h1kvXqMuE1+61s2B528CHkLvHM1bu/u7E9z0FXrlUpzfBtq3HQc9kmXERcy4kK+xHbzfj1P/OzY56orT9HLi/BvPJqqFdLaz7JGqPyv7/U66cuLSE8Oda1R11mTp2NTVY0DBw6cgAMHDhw4AQcOHDhwAg4cOHACDhw4cOAEHDhw4MAJOHDgwAk4cODAgRNw4MCBAyfgwIEDJ+DAgQMHTsCBAwcOnIADBw6cgKuWyWmRg6uYyr8TuQ2/zFo1Z8dFnsfYUJ0QQ3/GVo0DBw4cOAEHDhw4cAIOHDhwAg4cOHDgBBw4cODACThw4MAJOHDgwIETcODAgQMn4MCBAwdOwIEDB07AgQMHDpyAAwcOHDgBB26j8wftJpi91rC+rgAAAABJRU5ErkJggg=="], ["えんじ", "#7a2318", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAE0AAACwCAYAAABKBeN3AAACWElEQVR42u3dsUojQRwH4NkjhXCcIApy113hE9hYWlnZpEjlA1gI1ofVVXK1EMTSQpu0VlaWNj6BhZ0iKIJycMXhXXVBvUQ3uzNrJny/KsRlZvfLzH+yY0KKECHLc9N/QiY5ubkv6rbxIQg0aGOaVuwGv6ysDnz+8vgo+cU01Xd0tHa7PfD5bgNoTfXdSvkKvzwm1Wh7q/9nfz88rN1fEeOke71eqbccZ1ubSdAWt3dKH9vpdLzlsHpCm9xUnt9l61iKOjdKDUtR31qpXo2XGMMudHF7ZyS418DK9ml6qmnQoMk7oKW6G/jXdsr2G1s9U8E1iWN6QoMGzb1nyXxb+JzNv/B+nF/ZTzM9oalp/2Xj63y/jn1q5WP/8Pux/7h7cV0YaaYnNGjQBFoTibKfNrW2Xuq4Xwd7pdu8XR78+YzZk6PK/YcQwsP+rpFmekKDJjEWgqf3bd9DyGY/rer9ZvTVc5RVsexKOWiVHHpszf4bQ8tpt3bYeVfdxVXToEGb7NuouhlW9Osea6SN00jL6WuHsVP12itPz9O7n/3HSzMfs4F6et6mp5o25jUtp6kVIzGu10iDBg0aNGgCDRo0aNAEGjRo0KAJNGjQoEETaNCgQYMm0KBBgwZNoEGDBg2aQIMGDRo0gQYNGjRoAg0aNGjQBBo0aNCgCTRo0KBBE2jQoOUSPyBopJme0KBBE2jQoEGDJtCgQYMGTaBBgzYBifQLZYWRJtCgQYMGTaBBgwYNmkCDBg0aNIEGDRo0aAINGjRo0AQaNGjQoAk0aNCgQRNo0KBBm8j8BT6pcJHY+71SAAAAAElFTkSuQmCC"], ["マゼンタ", "#d414d4", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEwAAACwCAYAAAClx4hJAAACVUlEQVR42u3csW7TQBwH4HPlV0CtxNaJhYkNdUTdI5RKLExZusDEwEQyMTCVhaVTh0ZqxBswog5Inbp0YkMC8RDpFqUhKYnvzsml32+Kate++3L3P9tVXYXIvK3ejUNBORl/qmJ+fycIMGAblDrlwf6++rVw26Ph46wdaevcScE6nc7Cbd+HP7KCtXXuOuc3O7tfrlH2vzbc2X4ed64qtrGj0Wjpy4onR8+ygN1cXC29b7fbdVlhlQS2PWk0n1epW6nr2ir1Kkc9q3N8C/MQUnT0vmPMnjMlrCkJDBgwYJlXw005diurZK6OtQljSgIDBsy95JxcVz+L+jPb0/G+52GmJLAHXsO+VZeTurUb9orq8J/we/L5xfh5ZYSZksCAARNgqRL9POzrh7Ol9305eL30vp97H//52ZvT99FtOBgcGmGmJDBgiv4qmb4H64d+Uc/Dmtw/Rt98Tyf2AeK81XDRirjKvosS+wCxXgfSOjPd9iZ4ahgwYBuVKrYOlBw1rI3rsNL+fS9lmvS90WXFafgy+dwLx0UhTbdd0bdKbuAquS0rnhEGDBgwAQYMGDBgAgwYMGDAgAkwYMCAARNgwIABAwZMgAEDBgyYAAMGDBgwYAIMGDBgwAQYMGDAgAETYMCAAQMmwIABAwYMmAADth1gsS+SbTMp2mqEAcubJNOplJe2mZKmJDBgwAQYMGDAgAkwYMCAAQOGABgwYMCACTBgwIABE2DAgAEDBkyAAQMGDJgAAwYMGDBgAgwYMGDABBgwYMCAAZOMYKW8gsEIAwYMmIRwCxqUdGjlXiSvAAAAAElFTkSuQmCC"], ["サーモンレッド", "#e0504a", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAE0AAACwCAYAAABKBeN3AAACS0lEQVR42u3dLU/DQBwH4I4sgY9AgiAhGCQhQfCieHGIidlp+AAIHA7BBwA9O4kEFC+CZEFiFhIECR8BFCiWAQW67q5bl+enltL02md39+8dIVSSANlfmH9PSpLjh05l0GtMJAIN2oimGvqCz4vLqcdn7u+iP0xRbQdHq9VqqcfvCkArqu1qzG/4+zmxett/7X/5+UNn4PYqIW661WpleuVYap5GQWs3djOfW6/XvXKontDGN7nHd9Z5LMY8188cFmN+q8b6Nr5j/Pag7cZuX3B/gWVt0/A0p0GDJkNAi7Ua+Lx2zOsXVj1jwRWJY3hCgwbN2jNjHnc2SvMrvLmzS/tphic0c9qP3G6tdeex6anJ0jzwy+tb9/PK+XVFTzM8oUGDJtCKSJD9tObSeqbzGu2rzNc8mp5LPX7w8pi7/SRJku2bCz3N8IQGTUIUgt512+HqZmn20/KuN4Ms2Hsz6CZkWqVMq5L9npuWEJuQ1WFBDSu9950X0JwGDdrIJvekWNY5LURR0NPyVM8y/dlh6OR99tyvHCedp+7nvfnZ0kD13rdCoHqOePUchyqop0GDJtCgQYMGTaBBgwYNmkCDBg0aNGgCDRo0aNAEGjRo0KAJNGjQoEETaNCgQYMm0KBBgwZNoEGDBg2aQIMGDRo0gQYNGjRoAg0aNGjQJD3+gaCeZnhCgwZNoEGDBg2aQIMGDRo0gQYNGjRoAg0aNGjQBBo0aNCgCTRo0KBBE2jQoEGDJtCgQYMGTaBBgwYNmkCDBg0aNIEGDRq08c4H+q53Xj8lCvUAAAAASUVORK5CYII="], ["青", "#3a56e0", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEwAAACwCAYAAAClx4hJAAACWklEQVR42u3dsUojQRwH4KwEwdrGQ2wsrEQF4QTBVtDKCCls7H2AFNddZ+ED2F9xVwTESh9AEBQEFSsLGxFtrAWbswtBE0l2dtZM/H5VSNbs7JeZ/8ysGLNKYKZmG/8rCeX+Zi8L+fmRigADNkCpFvlmK3MPHZ8/uZ6MfiFlnbtQsFqt1qXR59HByjp3NdYn2+mYWD3tsza8f+3vTdi5stDGNpvNnpcVe/8Wo4A1ti56PrZer1tWmCWBDU9yjed+6lbRda2fehWjnlVjfArvEYq6yM/eJ9Y5DUlgwIAByzEJxFrlx9xBlDZLxrqwMmEMSWDAgNlLdsjPzbukfs12fjDtfpghCeyb17CFtdNW3Rodm0jqgl9fnlqPL4+XMz3MkAQGDJgAKyrB98PW5/70fOzR9XbPx86P73547ur5V3AbDs9W9TBDEhgwRb+ftO/BNpZ+J3U/LM/+MXjz3Z7QG4idZsNuM2I/x3ZL6A3E6lcgfWXa254HTw0DBmygkoXWgZSjhpWxDkvtz/eKTJ5rz7WseLzdbz3+MbOTFFJ72xV9s+QAzpLDMuPpYcCAARNgwIABAybAgAEDBgyYAAMGDBgwAQYMGDBgwAQYMGDAgAkwYMCAAQMmwIABAwZMgAEDBgwYMAEGDBgwYAIMGDBgwIAJMGDDARb6RbJlpoi26mHA4qaQ4ZTKl7YZkoYkMGDABBgwYMCACTBgwIABA4YAGDBgwIAJMGDAgAETYMCAAQMGTKKBfbf/gKqHAQMGDBgwAQYMGDBgAgwYMGDAgAkwYMCAARNgwIABSztvswZ5qIhMjNcAAAAASUVORK5CYII="], ["エメラルド", "#30e0a0", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAE0AAACwCAYAAABKBeN3AAACVUlEQVR42u3doU/cUBwH8JYcCRYEgcwNh0GQIBAkGByi4uY2PzWFIEEgSBAoFB4SBBUI/gASxAQJYmZuc8uWCfSSLQHFpUBhvd57vevl81WXo3mv/dx779e+C7k0CZD5rXd3SUvy8+AsHbSNiUSgQRvRdEI3uP6jvMnLN/+iX0xTfQdHy7Ks/MSv8+hoTfXdifkJPz0m1mj7X//Fv58G6C8NcdJ5nle65dhb/hMFbedmqvKx3W7XLYfqCW18U3t+V13HYqxz/axhMda3TqxP4ynGSxe6czPVF9xrYFX7ND2tadCgyRDQYj0NPLQds/3GqmcsuCZxTE9o0KB59qyYpe8nrfkK78vb9/bTTE9o1rRnWfx82FvHJudmWnPBf3/d9l5/Xf2UGmmmJzRo0ARaEwmyn5Ydf6t03PmHhcptruxflb5/vb1Wu/8kSZKzjWkjzfSEBk1CFIJHz227u63ZT6v7vBnkgb2YQTchyyplWZXs99iyhNiE7AwLalgpnnddQGsaNGgjm9qLYlvXtBBFwUirUz3b9G+HoVP32mvfcvw+uui9nv242Rqo4nkrBKrniFfPcaiCRho0aAINGjRo0AQaNGjQoAk0aNCgQYMm0KBBgwZNoEGDBg2aQIMGDRo0gQYNGjRoAg0aNGjQBBo0aNCgCTRo0KBBE2jQoEGDJtCgQYMGTcrjBwSNNNMTGjRoAg0aNGjQBBo0aNCgCTRo0KBBE2jQoEGDJtCgQYMGTaBBgwYNmkCDBg0aNIEGDRo0aAINGjRo0AQaNGjQoAk0aNCgjXfuAYAHdsJvWrurAAAAAElFTkSuQmCC"], ["紫", "#9a0adc", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEwAAACxCAYAAABum1vsAAACPklEQVR42u3cMUrDUBgH8EQcxEk3oZtXEBw8gOBYoYKLkw4eQMHJdhL0AA46OViw4OoNHApewa3gpqNb3Uqtpra+vLRpf/9JzDN5+fF98eWJTZPA7KYn3aREeexepSE/v5AIMGBTlMU8T7a038k89tmsRL2Roq6dK1i1Ws081my2o4IVdW0tWXSFDWuFwXGx2vKvOXw7fh92rTR0sq1Wa+R12MfeRhSwlYeXkcfWajXrMMuKKU4auw3zbtNx2i9Ge6qwSa7DhlVNHpUx7ByD18yzElUYMGDAYi1aY5+7kId+rBsrEkZLAgMGDJiE74fdpK+l+rvkUXfdfpiWnLWWvEyfe224mqyV6obfk7fe16fdLfthWhIYMGACDNikEryB2Dm/G3lspXEw8tj24cWP723engXPYbmxrcK0JLA5f4b1v4PVk3qptnf+8/4Y/PLdn9D9sN8e7lkP+HHGZsV+WBlasmy7rFlz/0+1qTBgcZPOW0uG/gJQYcAit2To/zvuJMeluuGn5FqFaUlgM/QMm5UlggoDBgyYAAMGDBgwAQYMGDBgwAQYMGDAgAkwYMCAAQMmwIABAwZMgAEDBgwYMAEGDBgwYAIMGDBgwIAJMGDAgAETYMCAAQMGTIBNKVjoB8kWmTzmqsKAxU0u7VSWzyDTkloSGDBgAgwYMGDABBgwYMCAAUMADBgwYMAEGDBgwIAJMGDAgAEDJsCAAQMGTIABAwYMGDABBgwYMGACDBgwYMCACTBgwIABE2Dj5wsY0m5fIXQi+gAAAABJRU5ErkJggg=="], ["黒", "#222222", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAE0AAACxCAYAAACBWTDSAAACJElEQVR42u3dQU7CQBQG4FZ7ARasTTDhJJK4ZcExXLhm3bW3YMMFTLgJiVyABRcg0R1BbLXQmZbB718ZbWbol/famTHGPAuQ4XD4mSWS7Xabtx3jLhNo0K40RegBJ5NJ5fdXq1X0m+lq7uBo0+m0N7Su5taefVVaXVucXhOr2v6a//jni8Wi9Xx5iA+9XC4brdPm83kUtLIsG187m82s0yw5EkkeuyVjtOw57RijVVXaNazT6iqorjrKsjyr2n6rsqZzeqZ5EUCD1sdb8pyxY47f2YsgFlyXONoTGjRo0CTshv044/E4md97rtdr52na89bbczQaHVqyKIpkbni/3x++3mw2ztO0JzRo0BBAg3atCbLAen/7aHTd8+tj6zGrxmg6f5Zl2dPLg0rTntA8037k+77tPpmjoUv3m0E27Mdpe55W9SCve2mcc21VnKel1p4pndbWfe5Lq06lQesm+X9rzxAvBZUGraP2DPG3moPBIJkb3u12Kk17QrvhHUFKz6MQCXG/Kg0aNGjQoAk0aNCgQRNo0KBBgybQoEGDBk2gQYMGDZpAgwYNGjSBBg0aNGgCDRo0aNAEGjRo0KAJNGjQoEETaNCgQYMm0KBBgwZNoEHrJf4XnkrTntCgQRNo0KBBgybQoEGDBk2gQYMGDZpAgwYNGjSBBg0aNGgCDRo0aNAEGjRo0KAJNGjQoEETaNCgQYMm0KBBgwZNoEGDBg2anOQLa05vGGJxLvUAAAAASUVORK5CYII="], ["シアン", "#00dede", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEwAAACxCAYAAABum1vsAAACMElEQVR42u3cMU4CQRQGYNZ4CBI6rkDHAegpMLGhsuEAFFRiRcEBaKwoNJF7WJhwBToSboElgi4Cs7Mw8P2lrLuzX94bZ4e4WSUwWb+/riSU9Xichfz+XUWAAbug3Bd5ssflMvez91ot6o2Ude1Cwdrtdv6gv76igpV1bS1ZdoXta4Xd42K15X9j+Pn5W+gyKnSws9ns4HXYQ6MRBexjPj/42E6nYx1mWXHByWK3YdFtekz7xWhPFXbOddi+qimiMvadY/eaRVaiCgMGDFisRWvsc5cy6ce6sTJhtCQwYMCASfh+WLZYpPW9ZL1uP0xLXltLZp+fmzasVtO649Vq057Npv0wLQkMGDABBuxcCd5AfJ5ODz72pds9+Nin0ejXz14Hg/AxtFoqTEsCu/E5bOsZbDhMa3vnhOfH4IfvrRME7of9NbnnTfDHHJsLZj8sgZZMbZc1b+ynVJsKAxa5Qm+tJUP/AKgwYJFbMvj/HXu9tO54MlFhWhLYNc1hV7JEUGHAgAETYMCAAQMmwIABAwYMmAADBgwYMAEGDBgwYMAEGDBgwIAJMGDAgAEDJsCAAQMGTIABAwYMGDABBgwYMGACDBgwYMCACbALBQt9kWyZKWKsKgxY3BTSTqm8g0xLaklgwIAJMGDAgAETYMCAAQMGDAEwYMCAARNgwIABAybAgAEDBgyYAAMGDBgwAQYMGDBgwAQYMGDAgAkwYMCAAQMmEcFSeQWDCgMGDJgAOzrfqOpxZbsNSwcAAAAASUVORK5CYII="], ["濃いグレー", "#3a3a3a", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAE0AAACxCAYAAACBWTDSAAACF0lEQVR42u3dsW3CQBQG4HMUsQQSS1AhsQSFK7bwIGwBDWsgUbEEEkvQJB1CBCc23Nk+5/urKLHu7E/vne1DKEWIkNls9hUyyfl8Lt4d4yMINGgDzWfsAZfL5dPfHw6H5BfT1dzR0VarVW9oXc2tPfuqtLq2eDwmVbX9Nf/933e73dvzFTFOer/fN3pO22w2SdCqqmp8bFmWntM8cmSSInVLpmjZNu2YolVV2hCe0+oqqK46qqpqVW2/VVnTOa1pbgTQoPVxl2wzdsrxO7sRpILrEkd7QoMGDZrEfWG/z2KxyOZzz+PxaD9Ne469Pefz+a0lJ5NJNhd8vV5vP59OJ/tp2hMaNGgIoEEbaqJsQm6320bHrdfrt8d8NkbT+UMIoSxLlaY9oVnTfuThvS2braFX3zej3wjaLPBNF/26Mdscqz3H0J457dbWnferu7gqDVo3Kf5be95He2rPgbdnjO9qTqfTbC74crmoNO0JbcRvBDmtRzES43pVGjRo0KBBE2jQoEGDJtCgQYMGTaBBgwYNmkCDBg0aNIEGDRo0aAINGjRo0AQaNGjQoAk0aNCgQRNo0KBBgybQoEGDBk2gQYMGDZpAg9ZL/C88laY9oUGDJtCgQYMGTaBBgwYNmkCDBg0aNIEGDRo0aAINGjRo0AQaNGjQoAk0aNCgQRNo0KBBgybQoEGDBk2gQYMGDZpAgwYNGjR5yDcfBm0WZynhOQAAAABJRU5ErkJggg=="], ["ライム", "#44e000", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEwAAACxCAYAAABum1vsAAACQElEQVR42u3dMUrDUBgH8EQEryA4COINBAfRSXHv0IKLk4MewMFJOzl4AB2cHBTsFXRSHARvIIKD4BWc6mjRpKR9ebFpfv+p1Gfz8uP74ssrtmkSmOXDtJ/UKK9n/TTk92cSAQZsgjJb5outfuxkPv+8cBP9RKo6dqlgrVYre9LP8cGqOraWrLrC8loha0ys1hw2h98/e02ug46Vhk621+sVXoddrHSigO2/3BYe2263rcMsKyY4aew2LLtNR2m/GO2pwv5zHZZXNWVVxbDXiXVMFQYMGLCLlU60RWvMBXFlF/1YJ1YljJYEBgwYMAnfD9t8q9f7kvdL3pfUklPXkutPP204N1+vE/76/Hn8uNa3H6YlgQEDJsCA/VeCNxA3ro4Lj33Y7RYeu3S69+e5t6PL4DncbXdVmJYE1vBr2OA92NZJUqvtnXHuH4NvvgcTuh+WdXHPu8CPMjYv9sPq0JJ122XNm/s41abCgMVN2rSWDP0DoMKARW7J0P93XDyo1wm/n6swLQlsmq5h07JEUGHAgAETYMCAAQMmwIABAwYMmAADBgwYMAEGDBgwYMAEGDBgwIAJMGDAgAEDJsCAAQMGTIABAwYMGDABBgwYMGACDBgwYMCACbAJBQv9INkqU8ZcVRiwuCmlneryGWRaUksCAwZMgAEDBgyYAAMGDBgwYAiAAQMGDJgAAwYMGDABBgwYMGDAJBpY077QU4UBAwYMGDABBgwYMGACDBgwYMCACTBgwIABE2DAgAED1qh8A9OecoFTN0HLAAAAAElFTkSuQmCC"], ["黄色", "#dcb000", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAE0AAACxCAYAAACBWTDSAAACPklEQVR42u3dsS4DcRwH8DvEYDZITLyCWDyAxaJDk06IzQMYDBJJB4MHsAkGadLF0lcwkL6CTWIwGyTFqOrKtf3/T6/9fCc5l/v3Pn6/u//9q2maBMjh3sxHUpKcXb6nox5jJhFo0MY0c6EP+PRWy9y+PN+IfjJFjR0crVKpZG6/b8VHK2ps7flfldavLXr3idWif43//fc3I4+XhnjRzWYz1zxtbaEWBa39mv+PUa1WzdNMOUqSNHZLxmjZQdoxRquqtHGYp/WroH7V0X5tDFRtv1VZ3jFd09wIoEH7j7vkIMeOefzCbgSx4IrE0Z7QoEGDJmEf2Lvz2Jotzfueq1sd62nac9Lb8+7qqyWXFstzws8vXz9v7Hasp2lPaNCgIYAGbVwTZBHy+uE413476/Xcxzy93c/cfrR9MfT4SZIkmyt1laY9obmm/Uj3c9vJSVKapaFhnzeDPLB3Z9T1tKyLftYFf9B9s2I9rWztWabV2n6ve9iqU2nQikk6be0Z4qag0qAV1J4hPqt5UE1Lc8LnAf6/WqVBgza+17RJmDqoNGjQBBo0aNCgCTRo0KBBE2jQoEGDBk2gQYMGDZpAgwYNGjSBBg0aNGgCDRo0aNAEGjRo0KAJNGjQoEETaNCgQYMm0KBBgwZNoEGDBm0q4rvwVJr2hAYNmkCDBg0aNIEGDRo0aAINGjRo0AQaNGjQoAk0aNCgQRNo0KBBgybQoEGDBk2gQYMGDZpAgwYNGjSBBg0aNGgCDRo0aNCkJ5/Qc3A9erjAdAAAAABJRU5ErkJggg=="], ["ピンク", "#e070c8", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEwAAACwCAYAAAClx4hJAAACNUlEQVR42u3csS4EQRwH4D25SkSikBCFxAsoqFCK/orrhEJDpVJ4AoWGikZBdFd4AToUwitIFEKikIho6S7BLXc3Oxtzvl8ldu3OfDfzn725uEoWmI3Z1fcsoWxf7FdC/r4vE2DA/lCqRV7sfvwl99jY3WDUjpR170LBarVa7rGrnbOoYGXduxrzlf16XqxR9lsbPh2/CLtXJbSxjUaj7ceKqfPRKGA3cw9tn1uv1z1WWCWB9U66ms+d1K2i61on9SpGPavGeBVaIRTR0Z+u8fWeRcKaksCAAQMWeTX8K9cuZZWM1bEyYUxJYMCAeS/ZIrfr50l9zDaxO2c/zJQE9s9r2OXKSbNujQwMJ9Xhx9en5s8zB7WKEWZKAgMGTIAVleD9sKOh07bPXXqeb/vcrbfDb7/b7F8ObsPC66QRZkoCA+a9ZLcJ3Q9rVdzzCnwn5+bFflgKjxWp7bLmtb2b0WaEAQOW/iqZcg0LXTGNsE5HWOi/761NLybV4b3rYzVM0QfWQzWsV1Y8IwwYMGACDBgwYMAEGDBgwIABE2DAgAEDJsCAAQMGDJgAAwYMGDABBgwYMGDABBgwYMCACTBgwIABAybAgAEDBkyAAQMGDBgwAQasN8BCv3m3zBTRViMMWNwUMp1S+dI2U9KUBAYMmAADBgwYMAEGDBgwYMAQAAMGDBgwAQYMGDBgAgwYMGDAgAkwYMCAARNgwIABAwZMgAEDBgyYAAMGDBgwYAIMGDBgwCTLsg/082w/CY70pQAAAABJRU5ErkJggg=="], ["オレンジ", "#e06000", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAE0AAACwCAYAAABKBeN3AAACLElEQVR42u3dP0rDUBwH8EQ6iCcQ3HQSXMTNAzgWilRw0MnFAzg4SScHD+DipKDQ4uIhHITSQcFJN8ETiFudpP5JNUnzogmf71TS8F7y6Xu/l6SUxlEB2VuOh1FFcjQYxpO2MRUJNGj/NI2iG3xa3EzcPnd/Efxkyuq7cLRWq5W4/aYEtLL6boT8hL/uE2q0/db/p/cH5xP3Fxdx0L1eL9Ulx8rVRhC0frObet92u+2Sw+oJrb7JPb/T1rEQdS5LDQtR3xqhPo2vGONOtN/sZoL7CSxtn6anmgYNmvwBWqi7gfe2Q7Zf2uoZCq5MHNMTGjRo7j1T5nGrOl/hzZ/5Cs/0hKamfc/1+qiOzc5U54SfX0avVy/z1TcjDRo0aNCgSdYU8jztdOEg1X7bD53UbR5O7yRu3389yd1/FEXR2m3HSDM9oUGTIu49P2bS52lJRT+p4GfdNymep1XtkqNKT2vHHXfeUWekQYNWv9WzqjWtiJXUSMsz0or42eHuUnVO+PhOTbMQQKtzTavDKmikQYMm0KBBgwZNoEGDBg2aQIMGDRo0aAINGjRo0AQaNGjQoAk0aNCgQRNo0KBBgybQoEGDBk2gQYMGDZpAgwYNGjSBBg0aNGgCDRo0aNAkOf5A0EgzPaFBgybQoEGDBk2gQYMGDZpAgwYNGjSBBg0aNGgCDRo0aNAEGjRo0KAJNGjQoEETaNCgQYMm0KBBgwZNoEGDBg2aQIMGDVq98waxPGprHdfuGQAAAABJRU5ErkJggg=="], ["グレー", "#707070", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEwAAACwCAYAAAClx4hJAAACH0lEQVR42u3dvXHCQBAGUMlDBgEdUAURVRDQAQVQigqgA+pQRBV0QACxnTGMDVhi72QOvy/yICHpHnurH49xXQWzWCw+q4LStm0def9HJcCAvVBGKTc2m83uLjscDlkHMtS+k4Itl8u7y5qmyQo21L5HOT/Z7+vlqrLfjuF6edu2oX3V0YPd7XadLyuiB/vg0qbzuqvVymWFsySw98lT87lP30rd1/r0qxz9bJTjU7iFkGKgj7bxfZ8pYU1JYMCAAct8NnyVbQ9ylsw1sCFhTElgwIC5l7yRzWZT1K/ZmqbxPMyUBPbPe9h6vb70rclkUtSAT6fT5eftdlurMFMSGDBgAixVws/DptNp53WPx2Pndc/n84/XxuNx+BiuLytUmCkJDJh7yZ6JPg+71dzvNfg+696L52ElVFjKp6xDV1i02lQYMGDvdWsUTZ/+82yvUmF/eZaM/vnefD4vasD7/V6FmZLA3ugsWVoPiiY6XhUGDBgwYMAEGDBgwIAJMGDAgAEDJsCAAQMGTIABAwYMGDABBgwYMGACDBgwYMCACTBgwIABE2DAgAEDBkyAAQMGDJgAAwYMGDBgkhcs+s27QybFsaowYHmTZDqV8g/tTElTEhgwYAIMGDBgwAQYMGDAgAFDAAwYMGDABBgwYMCACTBgwIABAybAgAEDBkyAAQMGDBgwAQYMGDBgAgwYMGDAgElGsFK+gkGFAQMGTKrqC8JAbO4kt22VAAAAAElFTkSuQmCC"], ["白", "#e0e0e0", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAE0AAACwCAYAAABKBeN3AAACF0lEQVR42u3dMW7CMBgG0KTiEEhsXIGNA7AzsLJzAAZOwMAB2Fm5BwNSrsCGxC3aqaiioXWCndbR+yYURTZ52L8TI0RZRMh6vX4vMslutytfbeOtEGjQ/mkGsRu8Xq+1x0ejUfKL6arv6Gjz+bz2+Pl8To7WVd+DlJ/w4zmpRttv/Ye8vyYpYzRyPB6Dbjkmk0kStKqqgs9dLBZuOaye0Pqb1vM7tI6lqHNNaliK+jZI9Wk8Yjy70KqqGsH9BBbap+mppkGDJn+Alupp4LPtlO13tnqmgusSx/SEBg2aZ8/AXC6XbL7CG4/H9tNMT2hq2recTqd7HRsOh9lc8O12u7+eTqelkWZ6QoMGTaB1kSj7aYfDIei85XIZ3OZ2u609vtlsWvdfFEUxm82MNNMTGjSJ8ez5Na/up9UV/bqC3/TcuthPy+2WI6fd2mfvu+2oM9KgQevf6plrTYuxkhppbUZajJ8drlarbC54v9+raRYCaD2uaX1YBY00aNAEGjRo0KAJNGjQoEETaNCgQYMGTaBBgwYNmkCDBg0aNIEGDRo0aAINGjRo0AQaNGjQoAk0aNCgQRNo0KBBgybQoEGDBk2gQYMGDZrUxx8IGmmmJzRo0AQaNGjQoAk0aNCgQRNo0KBBgybQoEGDBk2gQYMGDZpAgwYNGjSBBg0aNGgCDRo0aNAEGjRo0KAJNGjQoEETaNCgQet3PgD9PG/AFv3HNwAAAABJRU5ErkJggg=="]];
+ALL.forEach(s => { const im = new Image(); im.onload = draw; im.src = s[2]; s[3] = im; });
+
+let items = ALL.slice(), angle = 0, spinning = false;
+const canvas = document.getElementById("wheel"), ctx = canvas.getContext("2d");
+const spinBtn = document.getElementById("spin"), resetBtn = document.getElementById("reset");
+const result = document.getElementById("result");
+
+function draw() {
+  const n = items.length, r = 300, step = 2 * Math.PI / n;
+  ctx.clearRect(0, 0, 600, 600);
+  ctx.imageSmoothingEnabled = false;
+  items.forEach((it, i) => {
+    const a0 = -Math.PI / 2 - step / 2 + i * step;
+    ctx.beginPath(); ctx.moveTo(r, r); ctx.arc(r, r, r - 4, a0, a0 + step); ctx.closePath();
+    ctx.fillStyle = i % 2 ? "#7b8da3" : "#8fa0b5"; ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+    const im = it[3];
+    if (im && im.complete) {
+      const h = Math.min(110, 2 * 190 * Math.sin(Math.min(step / 2, Math.PI / 2)) * 2.3), w = h * im.width / im.height;
+      ctx.save(); ctx.translate(r, r); ctx.rotate(a0 + step / 2);
+      ctx.translate(Math.max(60, 290 - h), 0); ctx.rotate(Math.PI / 2);
+      ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();
+    }
+  });
+}
+
+spinBtn.onclick = () => {
+  if (spinning || items.length < 1) return;
+  spinning = true; spinBtn.disabled = true;
+  const n = items.length, step = 360 / n, pick = Math.floor(Math.random() * n);
+  angle += 360 * 6 + (360 - pick * step) - (angle % 360);
+  canvas.style.transform = `rotate(${angle}deg)`;
+  setTimeout(() => {
+    const it = items[pick];
+    result.innerHTML = `<img src="${it[2]}" alt="">${it[0]}`;
+    if (document.getElementById("remove").checked) {
+      items.splice(pick, 1);
+      canvas.style.transition = "none"; angle = 0; canvas.style.transform = "rotate(0deg)";
+      void canvas.offsetWidth; canvas.style.transition = "";
+      if (items.length === 0) { result.innerHTML += "<br>全部出ました!"; }
+      draw();
+      resetBtn.style.display = "inline-block";
+    }
+    spinning = false; spinBtn.disabled = items.length === 0;
+  }, 4100);
+};
+
+resetBtn.onclick = () => {
+  items = ALL.slice(); angle = 0; canvas.style.transition = "none";
+  canvas.style.transform = "rotate(0deg)"; void canvas.offsetWidth; canvas.style.transition = "";
+  draw(); result.textContent = "スキンを選ぼう"; spinBtn.disabled = false; resetBtn.style.display = "none";
+};
+
+draw();
+</script>
+</body>
+</html>
